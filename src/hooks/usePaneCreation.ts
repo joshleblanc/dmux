@@ -56,7 +56,7 @@ export default function usePaneCreation({
 
   const createNewPane = async (
     prompt: string,
-    agent?: string, // Now accepts custom agent IDs
+    agent?: string,
     options: CreateNewPaneOptions = {}
   ): Promise<DmuxPane | null> => {
     const panesForCreation = options.existingPanes ?? panes;

@@ -97,7 +97,7 @@ export interface DmuxSettings {
   permissionMode?: '' | 'plan' | 'acceptEdits' | 'bypassPermissions';
   // Autopilot settings
   enableAutopilotByDefault?: boolean;
-  // Agent selection (now accepts custom agent IDs too)
+  // Agent selection
   defaultAgent?: BuiltInAgentName | string;
   // Tmux hooks for event-driven updates (low CPU)
   // true = use hooks, false = use polling, undefined = not yet asked

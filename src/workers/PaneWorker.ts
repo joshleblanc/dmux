@@ -14,7 +14,7 @@ import type {
 class PaneWorker {
   private paneId: string;
   private tmuxPaneId: string;
-  private agent?: string; // Now accepts custom agent IDs
+  private agent?: string;
   private captureHistory: string[] = [];
   private pollInterval: NodeJS.Timeout | null = null;
   private pollIntervalMs: number;

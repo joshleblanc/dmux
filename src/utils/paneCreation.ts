@@ -26,7 +26,7 @@ import { isValidBranchName } from './git.js';
 
 export interface CreatePaneOptions {
   prompt: string;
-  agent?: string; // Now accepts custom agent IDs too (not just built-in)
+  agent?: string;
   slugSuffix?: string;
   slugBase?: string;
   projectName: string;
