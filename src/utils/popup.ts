@@ -231,10 +231,9 @@ export async function launchNodePopup<T = any>(
   const resultFile = path.join(os.tmpdir(), `dmux-popup-${Date.now()}.json`);
 
   // Build node command with proper escaping
-  // Escape each argument for shell: replace backslashes, then single quotes
+  // Args are wrapped in single quotes where only single quotes need escaping
   const escapedArgs = [scriptPath, resultFile, ...args].map(arg => {
-    // Escape for shell: replace ' with '\''
-    const escaped = arg.replace(/\\/g, '\\\\').replace(/'/g, "'\\''");
+    const escaped = arg.replace(/'/g, "'\\''");
     return `'${escaped}'`;
   });
 
@@ -419,8 +418,9 @@ export function launchNodePopupNonBlocking<T = any>(
   const resultFile = path.join(os.tmpdir(), `dmux-popup-${Date.now()}.json`);
 
   // Build node command with proper escaping
+  // Args are wrapped in single quotes where only single quotes need escaping
   const escapedArgs = [scriptPath, resultFile, ...args].map(arg => {
-    const escaped = arg.replace(/\\/g, '\\\\').replace(/'/g, "'\\''");
+    const escaped = arg.replace(/'/g, "'\\''");
     return `'${escaped}'`;
   });
 

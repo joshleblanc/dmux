@@ -297,8 +297,9 @@ function main() {
 
   try {
     data = JSON.parse(readFileSync(tempDataFile, 'utf-8'));
-  } catch (error) {
-    console.error('Error: Failed to read settings data file');
+  } catch (error: any) {
+    console.error('Error: Failed to read settings data file:', error?.message || error);
+    console.error('File content:', readFileSync(tempDataFile, 'utf-8').slice(0, 500));
     process.exit(1);
   }
 

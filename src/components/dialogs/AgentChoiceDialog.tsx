@@ -11,12 +11,7 @@ const AgentChoiceDialog: React.FC<AgentChoiceDialogProps> = ({ agentChoice, avai
   // Filter to only valid agents
   const validAgents = availableAgents.filter(a => a.isValid);
 
-  // Generate keyboard hints
   const getKeyboardHint = (index: number): string => {
-    if (index === 0) return '1';
-    if (index === 1) return '2';
-    if (index === 2) return '3';
-    // For 4+, use number keys
     return String(index + 1);
   };
 

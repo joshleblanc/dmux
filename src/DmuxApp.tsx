@@ -448,9 +448,10 @@ const DmuxApp: React.FC<DmuxAppProps> = ({
     prompt: string,
     targetProjectRoot?: string
   ) => {
-    const agents = availableAgents
+    // Filter to only valid agents (binary exists)
+    const agents = availableAgents.filter(a => a.isValid)
 
-    const createPanesForAgents = async (selectedAgents: AgentName[]) => {
+    const createPanesForAgents = async (selectedAgents: string[]) => {
       const dedupedAgents = selectedAgents.filter(
         (agent, index) => selectedAgents.indexOf(agent) === index
       )

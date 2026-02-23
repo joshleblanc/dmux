@@ -10,10 +10,10 @@ import { render, Box, Text, useInput, useApp } from 'ink';
 import { PopupContainer, PopupWrapper, writeSuccessAndExit } from './shared/index.js';
 import { PopupFooters, POPUP_CONFIG } from './config.js';
 import {
-  buildAgentLaunchOptions,
-  type AgentName,
+  buildAgentLaunchOptions
 } from '../../utils/agentLaunch.js';
 import type { ResolvedAgent } from '../../types.js';
+import nodeFs from 'fs';
 
 interface AgentChoicePopupProps {
   resultFile: string;
@@ -109,19 +109,21 @@ const AgentChoicePopupApp: React.FC<AgentChoicePopupProps> = ({
 // Entry point
 function main() {
   const resultFile = process.argv[2];
-  const agentsJson = process.argv[3];
+  const dataFile = process.argv[3];
   const defaultAgent = process.argv[4];
 
-  if (!resultFile || !agentsJson) {
-    console.error('Error: Result file and agents JSON required');
+  if (!resultFile || !dataFile) {
+    console.error('Error: Result file and data file required');
     process.exit(1);
   }
 
   let availableAgents: ResolvedAgent[];
   try {
-    availableAgents = JSON.parse(agentsJson);
-  } catch (error) {
-    console.error('Error: Failed to parse agents JSON');
+    const raw = nodeFs.readFileSync(dataFile, 'utf-8');
+    const data = JSON.parse(raw);
+    availableAgents = data.agents;
+  } catch (error: any) {
+    console.error('Error: Failed to parse agents data:', error?.message || error);
     process.exit(1);
   }
 

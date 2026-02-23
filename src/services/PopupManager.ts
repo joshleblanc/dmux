@@ -286,24 +286,32 @@ export class PopupManager {
     if (!this.checkPopupSupport()) return null
 
     try {
-      const agentsJson = JSON.stringify(this.config.availableAgents)
+      const agentsArray = Array.isArray(this.config.availableAgents) ? this.config.availableAgents : [];
+      // Filter to only valid agents before passing to popup
+      const validAgents = agentsArray.filter((a: any) => a && a.isValid === true);
+
       const defaultAgent =
-        this.config.agentChoice || this.config.availableAgents[0]?.id || "claude"
-      const popupOptionsCount = buildAgentLaunchOptions(this.config.availableAgents).length
+        this.config.agentChoice || validAgents[0]?.id || "claude";
+      const popupOptionsCount = buildAgentLaunchOptions(validAgents).length;
       const popupHeight = Math.max(12, popupOptionsCount * 2 + 7)
 
       const result = await this.launchPopup<string[]>(
         "agentChoicePopup.js",
-        [agentsJson, defaultAgent],
+        [defaultAgent],
         {
           width: 72,
           height: popupHeight,
           title: "Select Agent(s)",
-        }
+        },
+        { agents: validAgents }
       )
 
       return this.handleResult(result)
     } catch (error: any) {
+      LogService.getInstance().error(
+        `Failed to launch agent choice popup: ${error.message}`,
+        'PopupManager'
+      );
       this.showTempMessage(`Failed to launch popup: ${error.message}`)
       return null
     }
@@ -428,7 +436,7 @@ export class PopupManager {
     try {
       // Get dynamic setting definitions with custom agents
       const settingDefinitions = await this.config.settingsManager.getSettingDefinitions();
-      
+
       const result = await this.launchPopup<any>(
         "settingsPopup.js",
         [],
