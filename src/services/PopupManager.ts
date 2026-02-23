@@ -10,13 +10,11 @@ import {
 import { StateManager } from "../shared/StateManager.js"
 import { LogService } from "./LogService.js"
 import { TmuxService } from "./TmuxService.js"
-import { SETTING_DEFINITIONS } from "../utils/settingsManager.js"
-import type { DmuxPane, ProjectSettings } from "../types.js"
+import type { DmuxPane, ProjectSettings, ResolvedAgent } from "../types.js"
 import { getAvailableActions, type PaneAction } from "../actions/index.js"
 import { INPUT_IGNORE_DELAY } from "../constants/timing.js"
 import {
   buildAgentLaunchOptions,
-  type AgentName,
 } from "../utils/agentLaunch.js"
 
 const __filename = fileURLToPath(import.meta.url)
@@ -28,8 +26,8 @@ export interface PopupManagerConfig {
   popupsSupported: boolean
   terminalWidth: number
   terminalHeight: number
-  availableAgents: AgentName[]
-  agentChoice: AgentName | null
+  availableAgents: ResolvedAgent[]
+  agentChoice: string | null
   settingsManager: any
   projectSettings: ProjectSettings
 }
@@ -284,17 +282,17 @@ export class PopupManager {
     }
   }
 
-  async launchAgentChoicePopup(): Promise<AgentName[] | null> {
+  async launchAgentChoicePopup(): Promise<string[] | null> {
     if (!this.checkPopupSupport()) return null
 
     try {
       const agentsJson = JSON.stringify(this.config.availableAgents)
       const defaultAgent =
-        this.config.agentChoice || this.config.availableAgents[0] || "claude"
+        this.config.agentChoice || this.config.availableAgents[0]?.id || "claude"
       const popupOptionsCount = buildAgentLaunchOptions(this.config.availableAgents).length
       const popupHeight = Math.max(12, popupOptionsCount * 2 + 7)
 
-      const result = await this.launchPopup<AgentName[]>(
+      const result = await this.launchPopup<string[]>(
         "agentChoicePopup.js",
         [agentsJson, defaultAgent],
         {
@@ -428,16 +426,19 @@ export class PopupManager {
     if (!this.checkPopupSupport()) return null
 
     try {
+      // Get dynamic setting definitions with custom agents
+      const settingDefinitions = await this.config.settingsManager.getSettingDefinitions();
+      
       const result = await this.launchPopup<any>(
         "settingsPopup.js",
         [],
         {
           width: 70,
-          height: Math.min(25, SETTING_DEFINITIONS.length + 8),
+          height: Math.min(25, settingDefinitions.length + 8),
           title: "⚙️  Settings",
         },
         {
-          settingDefinitions: SETTING_DEFINITIONS,
+          settingDefinitions,
           settings: this.config.settingsManager.getSettings(),
           globalSettings: this.config.settingsManager.getGlobalSettings(),
           projectSettings: this.config.settingsManager.getProjectSettings(),

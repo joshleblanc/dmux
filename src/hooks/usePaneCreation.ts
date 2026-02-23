@@ -1,5 +1,5 @@
 import path from 'path';
-import type { DmuxPane } from '../types.js';
+import type { DmuxPane, ResolvedAgent } from '../types.js';
 import { createPane } from '../utils/paneCreation.js';
 import { LogService } from '../services/LogService.js';
 
@@ -12,7 +12,7 @@ interface Params {
   setIsCreatingPane: (v: boolean) => void;
   setStatusMessage: (msg: string) => void;
   loadPanes: () => Promise<void>;
-  availableAgents: Array<'claude' | 'opencode' | 'codex'>;
+  availableAgents: ResolvedAgent[];
 }
 
 interface CreateNewPaneOptions {
@@ -56,7 +56,7 @@ export default function usePaneCreation({
 
   const createNewPane = async (
     prompt: string,
-    agent?: 'claude' | 'opencode' | 'codex',
+    agent?: string, // Now accepts custom agent IDs
     options: CreateNewPaneOptions = {}
   ): Promise<DmuxPane | null> => {
     const panesForCreation = options.existingPanes ?? panes;

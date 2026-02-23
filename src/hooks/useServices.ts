@@ -1,7 +1,6 @@
 import { useMemo } from "react"
 import { PopupManager, type PopupManagerConfig } from "../services/PopupManager.js"
-import type { ProjectSettings } from "../types.js"
-import type { AgentName } from "../utils/agentLaunch.js"
+import type { ProjectSettings, ResolvedAgent } from "../types.js"
 
 interface UseServicesProps {
   // PopupManager config
@@ -10,8 +9,8 @@ interface UseServicesProps {
   popupsSupported: boolean
   terminalWidth: number
   terminalHeight: number
-  availableAgents: AgentName[]
-  agentChoice: AgentName | null
+  availableAgents: ResolvedAgent[]
+  agentChoice: string | null
   settingsManager: any
   projectSettings: ProjectSettings
 

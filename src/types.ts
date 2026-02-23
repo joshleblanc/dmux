@@ -1,6 +1,26 @@
 // Agent status with new analyzing state
 export type AgentStatus = 'idle' | 'analyzing' | 'waiting' | 'working';
 
+// Built-in agent names
+export type BuiltInAgentName = 'claude' | 'opencode' | 'codex';
+
+// Custom agent configuration
+export interface AgentConfig {
+  id: string; // Unique identifier (e.g., "aider", "my-agent")
+  label: string; // Display name (e.g., "Aider", "My Custom Agent")
+  binaryPath?: string; // Optional: full path to binary (default: search PATH)
+  commandTemplate: string; // How to call the agent with prompt
+  slugSuffix?: string; // Optional: suffix for worktree names
+  requiredFlags?: string[]; // Optional: flags to always pass to the agent
+  isValid?: boolean; // Whether the binary exists (populated when resolved)
+}
+
+// Resolved agent with validated binary path
+export interface ResolvedAgent extends AgentConfig {
+  binaryPath: string; // Resolved/validated binary path
+  isValid: boolean; // Whether the binary exists
+}
+
 export interface OptionChoice {
   action: string;
   keys: string[];
@@ -29,7 +49,7 @@ export interface DmuxPane {
   devWindowId?: string;   // Background window for dev server
   devStatus?: 'running' | 'stopped';
   devUrl?: string;        // Detected dev server URL
-  agent?: 'claude' | 'opencode' | 'codex';
+  agent?: BuiltInAgentName | string; // Built-in or custom agent ID
   agentStatus?: AgentStatus;  // Agent working/attention status
   lastAgentCheck?: number;  // Timestamp of last status check
   lastDeterministicStatus?: 'ambiguous' | 'working';  // For LLM detection coordination
@@ -67,6 +87,8 @@ export interface ProjectSettings {
 }
 
 export interface DmuxSettings {
+  // Custom agent definitions
+  agents?: AgentConfig[];
   // Agent permission mode
   // '' = agent default behavior (usually prompts for permissions)
   // plan = Claude plan mode only (read/plan focused)
@@ -75,8 +97,8 @@ export interface DmuxSettings {
   permissionMode?: '' | 'plan' | 'acceptEdits' | 'bypassPermissions';
   // Autopilot settings
   enableAutopilotByDefault?: boolean;
-  // Agent selection
-  defaultAgent?: 'claude' | 'opencode' | 'codex';
+  // Agent selection (now accepts custom agent IDs too)
+  defaultAgent?: BuiltInAgentName | string;
   // Tmux hooks for event-driven updates (low CPU)
   // true = use hooks, false = use polling, undefined = not yet asked
   useTmuxHooks?: boolean;

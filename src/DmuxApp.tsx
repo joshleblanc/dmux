@@ -117,8 +117,8 @@ const DmuxApp: React.FC<DmuxAppProps> = ({
   const [ignoreInput, setIgnoreInput] = useState(false)
 
   // Agent selection state
-  const { availableAgents } = useAgentDetection()
-  const [agentChoice, setAgentChoice] = useState<AgentName | null>(
+  const { availableAgents } = useAgentDetection({ projectRoot })
+  const [agentChoice, setAgentChoice] = useState<string | null>(
     null
   )
 
@@ -393,9 +393,22 @@ const DmuxApp: React.FC<DmuxAppProps> = ({
   // Set default agent choice when detection completes
   useEffect(() => {
     if (agentChoice == null && availableAgents.length > 0) {
-      setAgentChoice(availableAgents[0] || "claude")
+      const settings = settingsManager.getSettings();
+      
+      // Try to use the defaultAgent from settings if it's valid
+      if (settings.defaultAgent) {
+        const defaultValidAgent = availableAgents.find(a => a.id === settings.defaultAgent && a.isValid);
+        if (defaultValidAgent) {
+          setAgentChoice(defaultValidAgent.id);
+          return;
+        }
+      }
+      
+      // Fall back to first valid agent
+      const firstValidAgent = availableAgents.find(a => a.isValid);
+      setAgentChoice(firstValidAgent?.id || "claude")
     }
-  }, [availableAgents])
+  }, [availableAgents, settingsManager])
 
   // Welcome pane is now fully event-based:
   // - Created at startup (in src/index.ts)
@@ -467,11 +480,12 @@ const DmuxApp: React.FC<DmuxAppProps> = ({
     if (agents.length === 0) {
       await createNewPaneHook(prompt, undefined, { targetProjectRoot })
     } else if (agents.length === 1) {
-      await createPanesForAgents([agents[0]])
+      await createPanesForAgents([agents[0].id])
     } else {
       // Multiple agents available - check for default agent setting first
       const settings = settingsManager.getSettings()
-      if (settings.defaultAgent && agents.includes(settings.defaultAgent)) {
+      const agentIds = agents.map(a => a.id)
+      if (settings.defaultAgent && agentIds.includes(settings.defaultAgent)) {
         await createPanesForAgents([settings.defaultAgent])
       } else {
         // Show agent choice popup

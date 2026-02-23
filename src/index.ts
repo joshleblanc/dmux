@@ -22,11 +22,11 @@ import { SIDEBAR_WIDTH } from './utils/layoutManager.js';
 import { validateSystemRequirements, printValidationResults } from './utils/systemCheck.js';
 import { getUntrackedPanes } from './utils/shellPaneDetection.js';
 import { runFirstRunOnboardingIfNeeded } from './utils/onboarding.js';
-import { getAvailableAgents } from './utils/agentDetection.js';
+import { getAllConfiguredAgents } from './utils/agentDetection.js';
 import { createPane } from './utils/paneCreation.js';
 import { SettingsManager } from './utils/settingsManager.js';
 import { atomicWriteJson } from './utils/atomicWrite.js';
-import type { DmuxConfig, DmuxPane } from './types.js';
+import type { DmuxConfig, DmuxPane, ResolvedAgent, BuiltInAgentName } from './types.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -522,18 +522,27 @@ class Dmux {
   }
 
   private getPreferredAttachAgent(
-    availableAgents: Array<'claude' | 'opencode' | 'codex'>
-  ): 'claude' | 'opencode' | 'codex' | undefined {
+    availableAgents: ResolvedAgent[]
+  ): string | undefined {
     if (availableAgents.length === 0) {
       return undefined;
     }
 
-    const settings = new SettingsManager(this.projectRoot).getSettings();
-    if (settings.defaultAgent && availableAgents.includes(settings.defaultAgent)) {
-      return settings.defaultAgent;
+    // Filter to valid agents only
+    const validAgents = availableAgents.filter(a => a.isValid);
+    if (validAgents.length === 0) {
+      return undefined;
     }
 
-    return availableAgents[0];
+    const settings = new SettingsManager(this.projectRoot).getSettings();
+    if (settings.defaultAgent) {
+      const defaultAgent = validAgents.find(a => a.id === settings.defaultAgent);
+      if (defaultAgent) {
+        return defaultAgent.id;
+      }
+    }
+
+    return validAgents[0].id;
   }
 
   private async attachProjectToExistingSession(sessionName: string): Promise<boolean> {
@@ -553,7 +562,8 @@ class Dmux {
       const configRaw = await fs.readFile(context.sessionConfigPath, 'utf-8');
       const config: DmuxConfig = JSON.parse(configRaw);
       const existingPanes = Array.isArray(config.panes) ? config.panes : [];
-      const availableAgents = await getAvailableAgents();
+      const settingsManager = new SettingsManager(this.projectRoot);
+      const availableAgents = await getAllConfiguredAgents(settingsManager.getAgentConfigs());
       let selectedAgent = this.getPreferredAttachAgent(availableAgents);
 
       const prompt = `Explore ${this.projectName} and ask what to work on first.`;
@@ -571,7 +581,7 @@ class Dmux {
       );
 
       if (creation.needsAgentChoice) {
-        selectedAgent = availableAgents[0];
+        selectedAgent = availableAgents[0]?.id;
         if (!selectedAgent) {
           throw new Error('No supported agent CLI found (claude, opencode, codex)');
         }

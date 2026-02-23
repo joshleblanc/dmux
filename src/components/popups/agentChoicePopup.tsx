@@ -13,11 +13,12 @@ import {
   buildAgentLaunchOptions,
   type AgentName,
 } from '../../utils/agentLaunch.js';
+import type { ResolvedAgent } from '../../types.js';
 
 interface AgentChoicePopupProps {
   resultFile: string;
-  availableAgents: AgentName[];
-  defaultAgent?: AgentName;
+  availableAgents: ResolvedAgent[];
+  defaultAgent?: string;
 }
 
 const AgentChoicePopupApp: React.FC<AgentChoicePopupProps> = ({
@@ -25,9 +26,11 @@ const AgentChoicePopupApp: React.FC<AgentChoicePopupProps> = ({
   availableAgents,
   defaultAgent
 }) => {
-  const options = buildAgentLaunchOptions(availableAgents);
+  // Filter to only valid agents and build launch options
+  const validAgents = availableAgents.filter(a => a.isValid);
+  const options = buildAgentLaunchOptions(validAgents);
   const [selectedIndex, setSelectedIndex] = useState(() => {
-    const defaultSingleAgent = defaultAgent || availableAgents[0] || 'claude';
+    const defaultSingleAgent = defaultAgent || validAgents[0]?.id || 'claude';
     const defaultIdx = options.findIndex(
       (option) =>
         option.agents.length === 1 && option.agents[0] === defaultSingleAgent
@@ -107,14 +110,14 @@ const AgentChoicePopupApp: React.FC<AgentChoicePopupProps> = ({
 function main() {
   const resultFile = process.argv[2];
   const agentsJson = process.argv[3];
-  const defaultAgent = process.argv[4] as AgentName | undefined;
+  const defaultAgent = process.argv[4];
 
   if (!resultFile || !agentsJson) {
     console.error('Error: Result file and agents JSON required');
     process.exit(1);
   }
 
-  let availableAgents: AgentName[];
+  let availableAgents: ResolvedAgent[];
   try {
     availableAgents = JSON.parse(agentsJson);
   } catch (error) {

@@ -22,7 +22,7 @@ export interface OutboundMessage extends WorkerMessage {
 export interface WorkerConfig {
   paneId: string;
   tmuxPaneId: string;
-  agent?: 'claude' | 'opencode' | 'codex';
+  agent?: string; // Now accepts custom agent IDs
   pollInterval?: number; // Default 1000ms
 }
 

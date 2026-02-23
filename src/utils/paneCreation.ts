@@ -1,7 +1,7 @@
 import path from 'path';
 import * as fs from 'fs';
 import { execSync } from 'child_process';
-import type { DmuxPane, DmuxConfig } from '../types.js';
+import type { DmuxPane, DmuxConfig, ResolvedAgent } from '../types.js';
 import { TmuxService } from '../services/TmuxService.js';
 import {
   setupSidebarLayout,
@@ -15,7 +15,8 @@ import { triggerHook, initializeHooksDirectory } from './hooks.js';
 import { TMUX_LAYOUT_APPLY_DELAY, TMUX_SPLIT_DELAY } from '../constants/timing.js';
 import { atomicWriteJsonSync } from './atomicWrite.js';
 import { LogService } from '../services/LogService.js';
-import { appendSlugSuffix, getPermissionFlags } from './agentLaunch.js';
+import { appendSlugSuffix, getPermissionFlags, buildAgentCommand, getAgentSlugSuffix } from './agentLaunch.js';
+import { getAllConfiguredAgents, resolveAgentBinary } from './agentDetection.js';
 import { buildWorktreePaneTitle } from './paneTitle.js';
 import {
   buildPromptReadAndDeleteSnippet,
@@ -25,7 +26,7 @@ import { isValidBranchName } from './git.js';
 
 export interface CreatePaneOptions {
   prompt: string;
-  agent?: 'claude' | 'opencode' | 'codex';
+  agent?: string; // Now accepts custom agent IDs too (not just built-in)
   slugSuffix?: string;
   slugBase?: string;
   projectName: string;
@@ -60,7 +61,7 @@ async function waitForPaneReady(
  */
 export async function createPane(
   options: CreatePaneOptions,
-  availableAgents: Array<'claude' | 'opencode' | 'codex'>
+  availableAgents: ResolvedAgent[]
 ): Promise<CreatePaneResult> {
   const {
     prompt,
@@ -113,16 +114,20 @@ export async function createPane(
     || (optionsSessionConfigPath ? path.dirname(path.dirname(optionsSessionConfigPath)) : projectRoot);
   const paneProjectName = path.basename(projectRoot);
 
+  // Get only valid agents
+  const validAgents = availableAgents.filter(a => a.isValid);
+
   // If no agent specified, check settings for default agent
   if (!agent && settings.defaultAgent) {
     // Only use default if it's available
-    if (availableAgents.includes(settings.defaultAgent)) {
-      agent = settings.defaultAgent;
+    const defaultAgentConfig = validAgents.find(a => a.id === settings.defaultAgent);
+    if (defaultAgentConfig) {
+      agent = defaultAgentConfig.id;
     }
   }
 
   // Determine if we need agent choice
-  if (!agent && availableAgents.length > 1) {
+  if (!agent && validAgents.length > 1) {
     // Need to ask which agent to use
     return {
       pane: null as any,
@@ -131,8 +136,8 @@ export async function createPane(
   }
 
   // Auto-select agent if only one is available or if not specified
-  if (!agent && availableAgents.length === 1) {
-    agent = availableAgents[0];
+  if (!agent && validAgents.length === 1) {
+    agent = validAgents[0].id;
   }
 
   // Trigger before_pane_create hook
@@ -411,11 +416,15 @@ export async function createPane(
   // Launch agent if specified
   const hasInitialPrompt = !!(prompt && prompt.trim());
 
-  if (agent === 'claude') {
-    const permissionFlags = getPermissionFlags('claude', settings.permissionMode);
-    const permissionSuffix = permissionFlags ? ` ${permissionFlags}` : '';
-    let claudeCmd: string;
+  // Get the resolved agent config if agent is specified
+  const resolvedAgent = agent ? availableAgents.find(a => a.id === agent) : undefined;
+
+  if (agent && resolvedAgent) {
+    const permissionFlags = getPermissionFlags(agent, settings.permissionMode, settings.agents);
+    let agentCmd: string;
+
     if (hasInitialPrompt) {
+      // Try prompt file first for longer prompts
       let promptFilePath: string | null = null;
       try {
         promptFilePath = await writePromptFile(projectRoot, slug, prompt);
@@ -423,82 +432,39 @@ export async function createPane(
         // Fall back to inline escaping if prompt file write fails
       }
 
-      if (promptFilePath) {
+      if (promptFilePath && resolvedAgent.commandTemplate.includes('$DMUX_PROMPT_FILE')) {
+        // Use prompt file approach if template supports it
         const promptBootstrap = buildPromptReadAndDeleteSnippet(promptFilePath);
-        claudeCmd = `${promptBootstrap}; claude "$DMUX_PROMPT_CONTENT"${permissionSuffix}`;
+        const baseCmd = resolvedAgent.binaryPath + ' ' + resolvedAgent.commandTemplate
+          .replace('{{prompt}}', '')
+          .replace('$DMUX_PROMPT_FILE', '"$DMUX_PROMPT_FILE"');
+        agentCmd = `${promptBootstrap}; ${baseCmd} ${permissionFlags}`.trim();
+      } else if (promptFilePath) {
+        // Use prompt content from file
+        const promptBootstrap = buildPromptReadAndDeleteSnippet(promptFilePath);
+        agentCmd = `${promptBootstrap}; ${resolvedAgent.binaryPath} "$DMUX_PROMPT_CONTENT" ${permissionFlags}`.trim();
       } else {
-        const escapedPrompt = prompt
-          .replace(/\\/g, '\\\\')
-          .replace(/"/g, '\\"')
-          .replace(/`/g, '\\`')
-          .replace(/\$/g, '\\$');
-        claudeCmd = `claude "${escapedPrompt}"${permissionSuffix}`;
+        // Use inline prompt
+        agentCmd = buildAgentCommand(agent, prompt, resolvedAgent, permissionFlags || undefined);
       }
     } else {
-      claudeCmd = `claude${permissionSuffix}`;
+      // No initial prompt, just launch the agent
+      agentCmd = resolvedAgent.binaryPath;
+      if (permissionFlags) {
+        agentCmd += ' ' + permissionFlags;
+      }
     }
-    // Send the claude command (auto-quoted by sendShellCommand)
-    await tmuxService.sendShellCommand(paneInfo, claudeCmd);
+
+    // Send the agent command
+    await tmuxService.sendShellCommand(paneInfo, agentCmd);
     await tmuxService.sendTmuxKeys(paneInfo, 'Enter');
 
     // Auto-approve trust prompts for Claude (workspace trust, not edit permissions)
-    autoApproveTrustPrompt(paneInfo, prompt).catch(() => {
-      // Ignore errors in background monitoring
-    });
-  } else if (agent === 'codex') {
-    const permissionFlags = getPermissionFlags('codex', settings.permissionMode);
-    const permissionSuffix = permissionFlags ? ` ${permissionFlags}` : '';
-    let codexCmd: string;
-    if (hasInitialPrompt) {
-      let promptFilePath: string | null = null;
-      try {
-        promptFilePath = await writePromptFile(projectRoot, slug, prompt);
-      } catch {
-        // Fall back to inline escaping if prompt file write fails
-      }
-
-      if (promptFilePath) {
-        const promptBootstrap = buildPromptReadAndDeleteSnippet(promptFilePath);
-        codexCmd = `${promptBootstrap}; codex "$DMUX_PROMPT_CONTENT"${permissionSuffix}`;
-      } else {
-        const escapedPrompt = prompt
-          .replace(/\\/g, '\\\\')
-          .replace(/"/g, '\\"')
-          .replace(/`/g, '\\`')
-          .replace(/\$/g, '\\$');
-        codexCmd = `codex "${escapedPrompt}"${permissionSuffix}`;
-      }
-    } else {
-      codexCmd = `codex${permissionSuffix}`;
+    if (agent === 'claude') {
+      autoApproveTrustPrompt(paneInfo, prompt).catch(() => {
+        // Ignore errors in background monitoring
+      });
     }
-    await tmuxService.sendShellCommand(paneInfo, codexCmd);
-    await tmuxService.sendTmuxKeys(paneInfo, 'Enter');
-  } else if (agent === 'opencode') {
-    let opencodeCmd: string;
-    if (hasInitialPrompt) {
-      let promptFilePath: string | null = null;
-      try {
-        promptFilePath = await writePromptFile(projectRoot, slug, prompt);
-      } catch {
-        // Fall back to inline escaping if prompt file write fails
-      }
-
-      if (promptFilePath) {
-        const promptBootstrap = buildPromptReadAndDeleteSnippet(promptFilePath);
-        opencodeCmd = `${promptBootstrap}; opencode --prompt "$DMUX_PROMPT_CONTENT"`;
-      } else {
-        const escapedPrompt = prompt
-          .replace(/\\/g, '\\\\')
-          .replace(/"/g, '\\"')
-          .replace(/`/g, '\\`')
-          .replace(/\$/g, '\\$');
-        opencodeCmd = `opencode --prompt "${escapedPrompt}"`;
-      }
-    } else {
-      opencodeCmd = 'opencode';
-    }
-    await tmuxService.sendShellCommand(paneInfo, opencodeCmd);
-    await tmuxService.sendTmuxKeys(paneInfo, 'Enter');
   }
 
   // Keep focus on the new pane
